@@ -27,6 +27,7 @@ void Serial_CAN::begin(HardwareSerial &serial, unsigned long baud)
 
 unsigned char Serial_CAN::send(unsigned long id, uchar ext, uchar rtrBit, uchar len, const uchar *buf)
 {
+    if (!canSerial || len > 8 || (len && !buf)) return 0;
     unsigned char dta[14] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0};
     
     dta[0] = id>>24;        // id3
@@ -44,8 +45,9 @@ unsigned char Serial_CAN::send(unsigned long id, uchar ext, uchar rtrBit, uchar 
     
     for(int i=0; i<14; i++)
     {
-        canSerial->write(dta[i]);
+        if (canSerial->write(dta[i]) != 1) return 0;
     }
+    return 1;
 }
 
 
@@ -53,60 +55,30 @@ unsigned char Serial_CAN::send(unsigned long id, uchar ext, uchar rtrBit, uchar 
 // 1: get data
 unsigned char Serial_CAN::recv(unsigned long *id, uchar *buf)
 {
-    if(canSerial->available())
+    if (!canSerial || !id || !buf || !canSerial->available()) return 0;
+
+    // The module sends four ID bytes and eight data bytes without a DLC.
+    // A 12-byte 8N1 record needs 12.5 ms at the default 9600 baud.
+    byte record[12];
+    const unsigned long start = millis();
+    for (byte i = 0; i < sizeof(record); ++i)
     {
-        unsigned long timer_s = millis();
-        
-        int len = 0;
-        uchar dta[20];
-        
-        while(1)
+        while (!canSerial->available())
         {
-            while(canSerial->available())
-            {
-                dta[len++] = canSerial->read();
-                if(len == 12)
-                    break;
- 
-            	if((millis()-timer_s) > 10)
-                {
-                    canSerial->flush();
-                    return 0; // Reading 12 bytes should be faster than 10ms, abort if it takes longer, we loose the partial message in this case
-                }
-            }
-            
-            if(len == 12) // Just to be sure, must be 12 here
-            {
-                unsigned long __id = 0;
-                
-                for(int i=0; i<4; i++) // Store the id of the sender
-                {
-                    __id <<= 8;
-                    __id += dta[i];
-                }
-                
-                *id = __id;
-                
-                for(int i=0; i<8; i++) // Store the message in the buffer
-                {
-                    buf[i] = dta[i+4];
-                }
-                return 1;
-            }
-            
-            if((millis()-timer_s) > 10)
-            {
-                canSerial->flush();
-                return 0; // Reading 12 bytes should be faster than 10ms, abort if it takes longer, we loose the partial message in this case
-            }
-            
+            if (millis() - start >= 25) return 0;
         }
+        int value = canSerial->read();
+        if (value < 0) return 0;
+        record[i] = (byte)value;
     }
-    
-    return 0;
+
+    *id = ((unsigned long)record[0] << 24) | ((unsigned long)record[1] << 16)
+        | ((unsigned long)record[2] << 8) | record[3];
+    memcpy(buf, record + 4, 8);
+    return 1;
 }
 
-unsigned char Serial_CAN::cmdOk(char *cmd)
+unsigned char Serial_CAN::cmdOk(const char *cmd)
 {
     
     unsigned long timer_s = millis();
@@ -123,6 +95,7 @@ unsigned char Serial_CAN::cmdOk(char *cmd)
         while(canSerial->available())
         {
 
+            if (len >= sizeof(str_tmp)) return 0;
             str_tmp[len++] = canSerial->read();
             timer_s = millis();
         }
@@ -164,7 +137,7 @@ unsigned char Serial_CAN::baudRate(unsigned char rate)
     unsigned long baud[5] = {9600, 19200, 38400, 9600, 115200};
     int baudNow = 0;
     
-    if(rate == 3)return 0;
+    if(rate == 3 || rate > 4)return 0;
     
     for(int i=0; i<5; i++)
     {
@@ -234,7 +207,7 @@ unsigned char Serial_CAN::enterSettingMode()
 unsigned char Serial_CAN::exitSettingMode()
 {
     clear();
-    int ret = cmdOk((char*)"AT+Q\r\n");
+    int ret = cmdOk("AT+Q\r\n");
     clear();
     return ret;
 }

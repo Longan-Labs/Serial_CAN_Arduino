@@ -36,7 +36,7 @@ class HardwareSerial;
 class Serial_CAN
 {
 private:
-    unsigned char cmdOk(char *cmd);
+    unsigned char cmdOk(const char *cmd);
     unsigned char enterSettingMode();
     unsigned char exitSettingMode();
     void clear();
