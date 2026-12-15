@@ -20,8 +20,14 @@ With this library, you can,
 ## Installation
 
 1. [Download the library](https://github.com/Longan-Labs/Serial_CAN_Arduino/archive/refs/heads/master.zip)
-2. Extract the zip file
-3. In the Arduino IDe, navigate to Sketch > Include Library > Add .ZIP Library
+2. In Arduino IDE, select **Sketch > Include Library > Add .ZIP Library** and choose the downloaded ZIP without extracting it.
+3. Open the [getRpm example](examples/obd_demo/getRpm/getRpm.ino). Its [Serial_CAN_Module.h](src/Serial_CAN_Module.h) and [implementation](src/Serial_CAN_Module.cpp) are installed together under `src/`. Keep a single copy of the library and use the serial drivers supplied by your board core.
+
+## UART frame format
+
+For the [Serial CAN firmware](https://github.com/Longan-Labs/Serial_CAN_Bus/blob/master/Serial_CAN_Firmware/cmdMode.cpp), `recv(&id, data)` consumes 12 UART bytes per record. The first four bytes form the CAN ID, most significant byte first. The next eight bytes go into the caller's `data[8]` buffer. There is no DLC field in this record. A shorter CAN payload does not shorten the UART record, and unused bytes should be ignored.
+
+In the other direction, `send()` writes 14 bytes including the extended and remote flags. These formats are specific to the classic Serial CAN module.
 
 ## Respository Contents
 
